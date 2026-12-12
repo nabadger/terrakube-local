@@ -37,7 +37,10 @@ Local Terrakube sandbox (docker compose). See README.md for usage; this file is 
   connection, so `allowRemoteApply` doesn't apply) and bypasses approval templates.
 - Module versions are git tags `<module>/vX.Y.Z` (tag prefix `pet-name/`, folder `/modules/pet-name`).
 - `scripts/seed.py` (run by the `seed` service) is find-or-create by name: safe to re-run with
-  `docker compose run --rm seed`. Add workspaces/modules via its `WORKSPACES` / `MODULES` lists.
+  `docker compose run --rm seed`. Add workspaces/modules/teams/tags via its `WORKSPACES`, `MODULES`,
+  `TEAMS`, `WORKSPACE_TAGS`. A team name must equal an LDAP group in `config/ldap/users.ldif`
+  (after editing it: `docker compose up -d --force-recreate ldap`; LDAP has no volume).
+- Tags are key/value on 2.34.x: an org tag is the key, the workspace binding (`workspacetag`) holds `value`.
 
 ## Gotchas
 - `tf-releases` mirrors HashiCorp's terraform `index.json` because the 2.28.0 executor's Java client got

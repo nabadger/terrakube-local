@@ -99,8 +99,17 @@ WORKSPACES = [
      "description": "CLI-driven: terraform login + terraform plan from infra/cli"},
 ]
 
-# Org tags attached to every Demo workspace (filter by them in the workspace list).
-WORKSPACE_TAGS = ["team/demo-team"]
+# Key/value tags attached to every Demo workspace (shown as "key = value"; filterable).
+WORKSPACE_TAGS = {"team": "demo-team"}
+
+# Terrakube teams: the name must match an LDAP group (config/ldap/users.ldif).
+ALL_RIGHTS = ["manageState", "manageCollection", "manageJob", "manageWorkspace", "manageModule",
+              "manageProvider", "manageVcs", "manageTemplate", "managePolicies",
+              "planJob", "approveJob", "destroyJob"]
+TEAMS = {
+    ADMIN_GROUP: ALL_RIGHTS,                 # admin@example.com
+    "demo-team": ["planJob"],                # dev@example.com: start jobs; no approve, no destroy
+}
 
 # Monorepo modules: versions are tags "<tagPrefix>v<semver>", code lives in <folder>.
 MODULES = [
@@ -228,17 +237,12 @@ def main():
     })
     print(f"seed: organization '{ORG}' {'created' if created else 'exists'}")
 
-    # Lets the demo admin group (from LDAP) manage and run everything in the org.
-    find_or_create(token, f"/organization/{org_id}/team", ADMIN_GROUP, {
-        "type": "team",
-        "attributes": {
-            "name": ADMIN_GROUP,
-            "manageState": True, "manageCollection": True, "manageJob": True,
-            "manageWorkspace": True, "manageModule": True, "manageProvider": True,
-            "manageVcs": True, "manageTemplate": True, "managePolicies": True,
-            "planJob": True, "approveJob": True, "destroyJob": True,
-        },
-    })
+    for team, rights in TEAMS.items():
+        _, created = find_or_create(token, f"/organization/{org_id}/team", team, {
+            "type": "team",
+            "attributes": {"name": team, **{r: (r in rights) for r in ALL_RIGHTS}},
+        })
+        print(f"seed: team '{team}' {'created' if created else 'exists'}")
 
     templates = {t["attributes"]["name"]: t["id"]
                  for t in api(token, "GET", f"/organization/{org_id}/template")["data"]}
@@ -272,7 +276,7 @@ def main():
         print(f"seed: module '{mod['name']}/{mod['provider']}' {'created' if created else 'exists'}")
 
     tag_ids = {}
-    for tag_name in WORKSPACE_TAGS:
+    for tag_name in WORKSPACE_TAGS:  # keys
         tag_ids[tag_name], created = find_or_create(token, f"/organization/{org_id}/tag", tag_name, {
             "type": "tag",
             "attributes": {"name": tag_name},
@@ -302,11 +306,13 @@ def main():
 
         # Attach tags (matched by tag id, so re-runs don't duplicate them)
         path = f"/organization/{org_id}/workspace/{ws_id}/workspaceTag"
-        attached = {t["attributes"]["tagId"] for t in api(token, "GET", path)["data"]}
-        for tag_name, tag_id in tag_ids.items():
-            if tag_id not in attached:
-                api(token, "POST", path, {"type": "workspacetag", "attributes": {"tagId": tag_id}})
-                print(f"seed:   tagged '{ws['name']}' with '{tag_name}'")
+        attached = {(t["attributes"]["tagId"], t["attributes"].get("value"))
+                    for t in api(token, "GET", path)["data"]}
+        for tag_name, value in WORKSPACE_TAGS.items():
+            if (tag_ids[tag_name], value) not in attached:
+                api(token, "POST", path, {"type": "workspacetag",
+                                          "attributes": {"tagId": tag_ids[tag_name], "value": value}})
+                print(f"seed:   tagged '{ws['name']}' with '{tag_name} = {value}'")
 
 
 if __name__ == "__main__":

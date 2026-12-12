@@ -30,6 +30,13 @@ cn: Eugene
 mail: gcp@example.com
 userpassword: gcp
 
+dn: cn=dev,ou=users,dc=example,dc=org
+objectClass: inetOrgPerson
+sn: Developer
+cn: Dev
+mail: dev@example.com
+userpassword: dev
+
 # Group definitions.
 
 dn: ou=Groups,dc=example,dc=org
@@ -60,3 +67,8 @@ dn: cn=GCP_DEVELOPERS,ou=Groups,dc=example,dc=org
 objectClass: groupOfNames
 cn: GCP_DEVELOPERS
 member: cn=eugene,ou=users,dc=example,dc=org
+
+dn: cn=demo-team,ou=Groups,dc=example,dc=org
+objectClass: groupOfNames
+cn: demo-team
+member: cn=dev,ou=users,dc=example,dc=org

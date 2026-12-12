@@ -27,7 +27,7 @@ Runs Terrakube **2.34.3** (`TK_VERSION` in `.env`). The compose setup is based o
 | Service passwords and signing secrets | `.env`, random values made by `scripts/setup.sh` | No (git-ignored) |
 | TLS cert, key and local CA | `certs/`, made by mkcert | No (git-ignored) |
 | GitHub OAuth app / GitHub App credentials | Entered in the Terrakube UI and stored in the local Postgres volume | No |
-| Demo login users (`admin@example.com` / `admin`, …) | `config/ldap/users.ldif` | Yes. These are well-known upstream demo values and only reachable on `127.0.0.1` |
+| Demo login users (`admin@example.com` / `admin`, `dev@example.com` / `dev`, …) | `config/ldap/users.ldif` | Yes. These are well-known upstream demo values and only reachable on `127.0.0.1` |
 | AWS keys in `infra/aws-mock` | Dummy `mock`/`mock` | Yes. Moto accepts anything |
 | `terraform login` token | `~/.terraform.d/credentials.tfrc.json` on your machine | No (outside all repos) |
 
@@ -50,7 +50,16 @@ docker compose wait seed   # returns once the Demo org exists (~1-2 min)
 
 Open <https://terrakube.localhost> and log in as `admin@example.com` / `admin`, then open the **Demo** org.
 
-The Demo org has workspaces `hello`, `aws-mock`, `module-test`, `approval-demo`, `lint-demo` and `cli-demo`, all tagged `team/demo-team` (use the tag filter on the workspace list), plus the `pet-name` module in the Registry tab. Tags are set in `WORKSPACE_TAGS` in `scripts/seed.py`.
+The Demo org has workspaces `hello`, `aws-mock`, `module-test`, `approval-demo`, `lint-demo` and `cli-demo`, all tagged `team = demo-team` (use the tag filter on the workspace list), plus the `pet-name` module in the Registry tab.
+
+Two teams, matching LDAP groups:
+
+| Login | Team | Can |
+|---|---|---|
+| `admin@example.com` / `admin` | `TERRAKUBE_ADMIN` | Everything, including approving |
+| `dev@example.com` / `dev` | `demo-team` | Start jobs (plan). Can't approve or destroy, so on `approval-demo` an apply always waits for an admin |
+
+Teams, tags and workspaces are defined in `TEAMS`, `WORKSPACE_TAGS` and `WORKSPACES` in `scripts/seed.py`. Users and groups are in `config/ldap/users.ldif`.
 
 > **First time only (repo owner):** the demo needs at least one commit on `main` and the tag `pet-name/v1.0.0`:
 > ```sh
