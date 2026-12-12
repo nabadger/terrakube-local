@@ -40,6 +40,7 @@ The `checks` GitHub Action runs gitleaks and `terraform fmt` on every PR.
 Requirements: Docker with Compose, and [mkcert](https://github.com/FiloSottile/mkcert).
 
 ```sh
+git clone https://github.com/nabadger/terrakube-local.git && cd terrakube-local
 ./scripts/setup.sh      # creates .env + certs/ (once)
 docker compose up -d
 docker compose wait seed   # returns once the Demo org exists (~1-2 min)

@@ -8,7 +8,13 @@ Local Terrakube sandbox (docker compose). See README.md for usage; this file is 
   `planJob`/`approveJob`/`managePolicies` and the `TerraformLoginEnabled` setting don't exist in 2.28.0.
 - New organizations get default templates automatically: `Plan`, `Plan and apply` (lowercase "a"),
   `Destroy`, `Terraform-Plan/Apply-Cli`, `Terraform-Plan/Destroy-Cli`. CLI runs look these up by name.
-  The seed must not create its own templates.
+  The seed must not recreate those; extra templates go in `CUSTOM_TEMPLATES` in `scripts/seed.py`.
+- Template bash steps (2.28.0 executor): order is `beforeInit` scripts -> `terraform init` -> `before`
+  scripts -> plan/apply (skipped if a `before` script fails) -> `after` scripts. Scripts run in the
+  workspace folder with the job's terraform on PATH. The executor writes `aws_backend_override.tf`
+  there, so exclude it from `terraform fmt -check`.
+- A workspace's default template only preselects; any user with "manage job" can pick another
+  template. 2.28.0 cannot restrict templates per workspace (newer releases add `requireApproveToApply`).
 - CLI-driven workspaces are `source: empty`, `branch: remote-content`.
 - JSON:API type names are the JPA entity names, which can differ from the URL path: e.g. POST to
   `.../workspace/{id}/workspaceTag` with `"type": "workspacetag"` (lowercase).
