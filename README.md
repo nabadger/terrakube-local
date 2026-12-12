@@ -89,19 +89,33 @@ Workspaces run inside the executor container, so they use Docker service names s
 
 ## Pull requests from GitHub (optional)
 
-Terrakube registers a webhook on your repo pointing at `https://terrakube-api.localhost/webhook/...`. GitHub can't reach that address. The `github` profile adds a public tunnel (a Cloudflare quick tunnel, no account needed) in front of a proxy that only lets webhook calls through.
+GitHub has to reach Terrakube to deliver webhooks. The `github` profile adds a public tunnel (a Cloudflare quick tunnel, no account needed) in front of a proxy that only lets webhook calls through (`POST /webhook/...`). The UI and API stay on 127.0.0.1.
 
-1. **Create a VCS connection** in Terrakube: *Organization settings → VCS Providers → GitHub*. Use a GitHub OAuth App or GitHub App on your personal account. Its client ID/secret go into the Terrakube UI only. Give it the narrowest repo access you can (e.g. a GitHub App installed on just this repo).
-2. **Create a workspace** using that connection, pointing at this repo on GitHub and a folder (e.g. `/infra/aws-mock`). In the workspace *Webhook* settings, enable pull request events. Terrakube then creates the webhook on GitHub.
-3. **Start the tunnel and get its URL:**
+1. **Create a GitHub App** (*GitHub → Settings → Developer settings → GitHub Apps → New*):
+   - Homepage URL: anything (e.g. your repo URL). Callback URL, Setup URL: leave empty. Untick "Request user authorization during installation".
+   - Webhook → **Active: untick** (Terrakube makes its own hook on the repo).
+   - Repository permissions: Contents **Read**, Metadata **Read**, Webhooks **Read & write**, Pull requests **Read & write**, Commit statuses **Read & write**.
+   - Installable "Only on this account". After creating: note the **App ID**, generate a **private key** (keep the `.pem` outside the repo), then *Install App* on only the repo you'll use.
+2. **Connect it:** in Terrakube, *Organization settings → VCS Providers → GitHub App*: App ID plus the private key's contents. (Status "PENDING" is normal for a GitHub App.)
+3. **Create a workspace** from version control with that connection, e.g. `hello-github`: your repo on GitHub, branch `main`, folder `/infra/hello`, Terraform version **1.9.8** (what the seeded workspaces use; the executor's downloader can fail on other versions). The seeded workspaces use the local git server and can't get GitHub webhooks.
+4. **Create the webhook with the script:**
    ```sh
-   docker compose --profile github up -d
-   docker compose logs tunnel | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com'
+   ./scripts/github-webhook.sh
    ```
-4. **Repoint the webhook.** In GitHub: *repo → Settings → Webhooks → the Terrakube hook → Edit*. Replace `https://terrakube-api.localhost` with the tunnel URL and keep the rest of the path. Leave the secret alone. Terrakube only updates the event list later, never the URL, so this edit sticks.
-5. Open a PR that changes a file under the workspace folder. Use *Recent Deliveries → Redeliver* in GitHub to retry anything that failed earlier.
+   When it says so, open the workspace's *Settings → Webhook*, add a **Pull request** event with Branch **`.*`** (a regex matched against the PR's *source* branch, not the target), path `**`, template **Plan**; optionally turn on the **PR workflow** for plan comments and `terrakube plan` / `terrakube apply` commands and click **Save**. The script notices the new hook and puts Terrakube back to normal.
 
-Quick tunnel URLs change each time the `tunnel` container restarts, so you'll need to repeat step 4 then. For a fixed URL, use a named Cloudflare tunnel, or `smee.io`/ngrok.
+   Why a script: Terrakube creates the hook itself with its own hostname, and GitHub refuses `terrakube-api.localhost`. The script starts the tunnel and runs the API with the tunnel's hostname just while the hook is created. (If Save fails, the UI always shows a "needs Webhooks: write" message; the real reason is in the browser's Network tab, in the `operations` response.)
+5. **Open a PR** that changes a file under the workspace folder, e.g.:
+   ```sh
+   git switch -c test-pr && echo '# PR test' >> infra/hello/main.tf
+   git commit -qam "Test PR" && git push -u origin test-pr && git switch main
+   ```
+   and open the link `git push` prints. A plan job starts in Terrakube, and the PR gets a commit status **`Terrakube - <org> - <workspace>`**: in the merge box ("All checks have passed") and as a ✓ next to the commit. It's a classic commit status, so it's **not** in the PR's *Checks* tab. Plan comments only appear with the PR workflow on.
+6. **Optional, block merges on a failed plan:** *repo → Settings → Rules → Rulesets → New branch ruleset* on `main`, *Require status checks to pass*, add `Terrakube - Demo - hello-github`.
+
+If nothing happens, check *repo → Settings → Webhooks → the hook → Recent Deliveries* (resend with **Redeliver**), then `docker compose logs webhook-proxy` and `docker compose logs terrakube-api`.
+
+Quick tunnel URLs change each time the `tunnel` container restarts. Then edit the hook's URL on GitHub to the new one (`docker compose logs tunnel | grep trycloudflare`), keeping the `/webhook/...` path. For a fixed URL, use a named Cloudflare tunnel.
 
 Stop exposing it: `docker compose --profile github stop tunnel webhook-proxy`.
 

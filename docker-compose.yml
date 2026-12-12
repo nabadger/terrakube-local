@@ -95,7 +95,8 @@ services:
       AuthenticationValidationType: DEX
       DexIssuerUri: https://terrakube-dex.localhost/dex
       DexClientId: terrakube-app
-      TerrakubeHostname: terrakube-api.localhost
+      # Overridden only by scripts/github-webhook.sh while GitHub webhooks are created.
+      TerrakubeHostname: ${TK_API_HOSTNAME:-terrakube-api.localhost}
       TerrakubeUiURL: https://terrakube.localhost
       AzBuilderExecutorUrl: http://terrakube-executor:8090/api/v1/terraform-rs
       PatSecret: ${TK_PAT_SECRET}
