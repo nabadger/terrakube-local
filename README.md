@@ -49,7 +49,7 @@ docker compose wait seed   # returns once the Demo org exists (~1-2 min)
 
 Open <https://terrakube.localhost> and log in as `admin@example.com` / `admin`, then open the **Demo** org.
 
-The Demo org has workspaces `hello`, `aws-mock`, `module-test` and `cli-demo`, plus the `pet-name` module in the Registry tab.
+The Demo org has workspaces `hello`, `aws-mock`, `module-test` and `cli-demo`, all tagged `team/demo-team` (use the tag filter on the workspace list), plus the `pet-name` module in the Registry tab. Tags are set in `WORKSPACE_TAGS` in `scripts/seed.py`.
 
 > **First time only (repo owner):** the demo needs at least one commit on `main` and the tag `pet-name/v1.0.0`:
 > ```sh

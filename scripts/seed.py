@@ -48,6 +48,9 @@ WORKSPACES = [
      "description": "CLI-driven: terraform login + terraform plan from infra/cli"},
 ]
 
+# Org tags attached to every Demo workspace (filter by them in the workspace list).
+WORKSPACE_TAGS = ["team/demo-team"]
+
 # Monorepo modules: versions are tags "<tagPrefix>v<semver>", code lives in <folder>.
 MODULES = [
     {"name": "pet-name", "provider": "random", "folder": "/modules/pet-name", "tagPrefix": "pet-name/",
@@ -204,6 +207,14 @@ def main():
         })
         print(f"seed: module '{mod['name']}/{mod['provider']}' {'created' if created else 'exists'}")
 
+    tag_ids = {}
+    for tag_name in WORKSPACE_TAGS:
+        tag_ids[tag_name], created = find_or_create(token, f"/organization/{org_id}/tag", tag_name, {
+            "type": "tag",
+            "attributes": {"name": tag_name},
+        })
+        print(f"seed: tag '{tag_name}' {'created' if created else 'exists'}")
+
     for ws in WORKSPACES:
         attributes = {
             "name": ws["name"],
@@ -218,11 +229,19 @@ def main():
             attributes.update({"source": REPO, "branch": BRANCH})
         else:
             attributes.update({"source": "empty", "branch": "remote-content"})
-        _, created = find_or_create(token, f"/organization/{org_id}/workspace", ws["name"], {
+        ws_id, created = find_or_create(token, f"/organization/{org_id}/workspace", ws["name"], {
             "type": "workspace",
             "attributes": attributes,
         })
         print(f"seed: workspace '{ws['name']}' {'created' if created else 'exists'}")
+
+        # Attach tags (matched by tag id, so re-runs don't duplicate them)
+        path = f"/organization/{org_id}/workspace/{ws_id}/workspaceTag"
+        attached = {t["attributes"]["tagId"] for t in api(token, "GET", path)["data"]}
+        for tag_name, tag_id in tag_ids.items():
+            if tag_id not in attached:
+                api(token, "POST", path, {"type": "workspacetag", "attributes": {"tagId": tag_id}})
+                print(f"seed:   tagged '{ws['name']}' with '{tag_name}'")
 
 
 if __name__ == "__main__":

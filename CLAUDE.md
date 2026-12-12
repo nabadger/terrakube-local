@@ -10,6 +10,8 @@ Local Terrakube sandbox (docker compose). See README.md for usage; this file is 
   `Destroy`, `Terraform-Plan/Apply-Cli`, `Terraform-Plan/Destroy-Cli`. CLI runs look these up by name.
   The seed must not create its own templates.
 - CLI-driven workspaces are `source: empty`, `branch: remote-content`.
+- JSON:API type names are the JPA entity names, which can differ from the URL path: e.g. POST to
+  `.../workspace/{id}/workspaceTag` with `"type": "workspacetag"` (lowercase).
 
 ## Where workspace and module code comes from
 - `git-server` serves this repo's own `.git` read-only at `git://git-server/terrakube-local.git`
