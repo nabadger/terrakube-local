@@ -98,7 +98,7 @@ Stop exposing it: `docker compose --profile github stop tunnel webhook-proxy`.
 
 ## Terraform CLI login
 
-`terraform login terrakube-api.localhost` works out of the box. Terrakube advertises a login flow that goes through Dex, and Dex already allows Terraform's `localhost:10000/10001` callback. The token is a Dex ID token, so it expires (24h by default). Run `terraform login` again when it does. See [`infra/cli`](infra/cli/) for a ready-made `cloud` block.
+`terraform login terrakube-api.localhost` works out of the box. Terrakube advertises a login flow that goes through Dex, and Dex already allows Terraform's `localhost:10000/10001` callback. The token is a Dex ID token, so it expires (24h by default). Run `terraform login` again when it does. Every folder under [`infra/`](infra/) has a `cloud` block for its workspace, so `terraform state list` / `terraform output` work in any of them. `infra/cli` is the one meant for CLI-driven runs.
 
 ## Reset
 

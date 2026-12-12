@@ -2,6 +2,17 @@
 # The keys below are DUMMY values. Moto accepts anything. No AWS account is used.
 
 terraform {
+  # State lives in Terrakube. Lets you run `terraform state ...` / `terraform plan` locally.
+  # Terrakube's own runs replace this with an injected aws_backend_override.tf.
+  cloud {
+    hostname     = "terrakube-api.localhost"
+    organization = "Demo"
+
+    workspaces {
+      name = "aws-mock"
+    }
+  }
+
   required_providers {
     aws = {
       source  = "hashicorp/aws"

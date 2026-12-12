@@ -2,6 +2,17 @@
 # variables and state.
 
 terraform {
+  # State lives in Terrakube. Lets you run `terraform state ...` / `terraform plan` locally.
+  # Terrakube's own runs replace this with an injected aws_backend_override.tf.
+  cloud {
+    hostname     = "terrakube-api.localhost"
+    organization = "Demo"
+
+    workspaces {
+      name = "hello"
+    }
+  }
+
   required_providers {
     random = {
       source  = "hashicorp/random"

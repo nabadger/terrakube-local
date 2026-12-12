@@ -23,6 +23,11 @@ Local Terrakube sandbox (docker compose). See README.md for usage; this file is 
 - `git-server` serves this repo's own `.git` read-only at `git://git-server/terrakube-local.git`
   (internal network only). Workspaces (`infra/*`) run what's **committed** on `TK_DEMO_BRANCH` (main).
   Uncommitted changes are invisible to them; only `infra/cli` (local `terraform` runs) uploads local files.
+- Every `infra/*` folder has a `cloud` block (org `Demo`, workspace = folder's workspace) so local
+  `terraform state`/`plan` hit Terrakube. Terrakube's runs ignore it: the injected
+  `aws_backend_override.tf` backend replaces `cloud` (verified with terraform 1.9.8). Side effect,
+  accepted for the demo: CLI `terraform apply` works on git-connected workspaces too (no VCS
+  connection, so `allowRemoteApply` doesn't apply) and bypasses approval templates.
 - Module versions are git tags `<module>/vX.Y.Z` (tag prefix `pet-name/`, folder `/modules/pet-name`).
 - `scripts/seed.py` (run by the `seed` service) is find-or-create by name: safe to re-run with
   `docker compose run --rm seed`. Add workspaces/modules via its `WORKSPACES` / `MODULES` lists.

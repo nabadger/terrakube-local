@@ -15,6 +15,24 @@ in the **Demo** org.
 The git-connected workspaces run what's **committed** on the demo branch (`main` by default,
 `TK_DEMO_BRANCH` in `.env`). Commit before starting a run.
 
+Every folder has a `cloud` block pointing at its Demo workspace, so you can inspect Terrakube's
+state from any of them (Terraform ≥ 1.1, after `terraform login terrakube-api.localhost`):
+
+```sh
+cd infra/approval-demo
+terraform init
+terraform state list
+terraform output
+```
+
+When Terrakube itself runs a workspace, the executor injects `aws_backend_override.tf`, which
+replaces the `cloud` block. So the block only matters for local commands.
+
+> This is a demo, so there's a shortcut: `terraform apply` from your laptop also works on the
+> git-connected workspaces. It applies **your local, possibly uncommitted** files through Terrakube's
+> CLI template, where typing `yes` counts as the approval. That skips git, and skips
+> `approval-demo`'s admin approval. Prefer starting runs from the UI.
+
 ## CLI-driven run (`cli/`)
 
 Needs Terraform ≥ 1.1 on your machine, with the stack running and the mkcert CA trusted.
