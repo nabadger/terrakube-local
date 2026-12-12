@@ -18,7 +18,7 @@ A local Terrakube sandbox you can run on a laptop with no cloud account. It incl
 
 Terrakube needs a git URL, not a folder. The `git-server` container serves **this repo's own `.git`**, read-only, at `git://git-server/terrakube-local.git` on the internal Docker network. Workspaces run what's committed on `main`, and module versions are this repo's tags. There's no GitHub dependency: clone, start, done.
 
-Based on upstream [`terrakube/docker-compose`](https://github.com/AzBuilder/terrakube/tree/main/docker-compose) v2.28.0.
+Runs Terrakube **2.34.3** (`TK_VERSION` in `.env`). The compose setup is based on upstream's [`docker-compose`](https://github.com/terrakube-io/terrakube/tree/main/docker-compose).
 
 ## Safe to publish
 
@@ -72,7 +72,7 @@ Useful local endpoints:
 2. **Mock AWS.** Do the same for `aws-mock`. After apply, check the result:
    `aws --endpoint-url http://127.0.0.1:5000 s3 ls` (any dummy creds).
 3. **Private registry.** The **Registry** tab shows `pet-name` and its versions. Run `module-test`, and its `terraform init` downloads the module from `terrakube-registry.localhost`. To see version constraints at work, follow "Try a release" in [`modules/`](modules/).
-4. **Approval gate.** Start a job on `approval-demo` with the template **Plan, approve, apply**. After the plan it waits for a `TERRAKUBE_ADMIN` member to approve it on the job page. Then it applies.
+4. **Approval gate.** Start a job on `approval-demo` with the template **Plan, approve, apply**. After the plan it waits for a `TERRAKUBE_ADMIN` member to approve it on the job page. Then it applies. The workspace also has *require approval to apply* switched on: users without the approve right can't start it with a template that skips approval. Admins still can.
 5. **Lint first.** Start a job on `lint-demo` with **Lint, plan, apply**. A bash step runs `terraform fmt -check` and `terraform validate` before the plan. To see it fail, commit a badly formatted change to `infra/lint-demo/main.tf`, run again, then revert the commit.
 6. **Local CLI run.** In `infra/cli`, run `terraform login terrakube-api.localhost`, then `terraform init/plan/apply`. You need Terraform ≥ 1.1. The run shows up under `cli-demo`.
 

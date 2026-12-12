@@ -1,6 +1,7 @@
 # Local Terrakube sandbox.
 #
-# Based on upstream terrakube/docker-compose (v2.28.0) with these changes:
+# Terrakube 2.34.3 (TK_VERSION in .env). Based on upstream terrakube-io/terrakube docker-compose,
+# with these changes:
 #   - every secret comes from .env (created by scripts/setup.sh, git-ignored)
 #   - Traefik is published on 127.0.0.1 only, so nothing is exposed to your LAN
 #   - containers reach Traefik on a fixed internal IP, not via host-gateway
@@ -102,7 +103,7 @@ services:
       StorageType: AWS
       TerrakubeToolsRepository: https://github.com/terrakube-io/terrakube-extensions.git
       TerrakubeToolsBranch: main
-      # Local mirror (see tf-releases): Terrakube's Java client gets HTTP 406 from HashiCorp directly.
+      # Local mirror (see tf-releases): the 2.28.0 Java client got HTTP 406 from HashiCorp directly.
       CustomTerraformReleasesUrl: http://tf-releases:8080/terraform/index.json
       TerrakubeRedisHostname: redis
       TerrakubeRedisPort: "6379"
@@ -144,7 +145,7 @@ services:
       ExecutorFlagDisableAcknowledge: "false"
       TerrakubeToolsRepository: https://github.com/terrakube-io/terrakube-extensions.git
       TerrakubeToolsBranch: main
-      # Local mirror (see tf-releases): Terrakube's Java client gets HTTP 406 from HashiCorp directly.
+      # Local mirror (see tf-releases): the 2.28.0 Java client got HTTP 406 from HashiCorp directly.
       CustomTerraformReleasesUrl: http://tf-releases:8080/terraform/index.json
       TerrakubeRedisHostname: redis
       TerrakubeRedisPort: "6379"
@@ -289,7 +290,7 @@ services:
       - "127.0.0.1:5000:5000" # so you can inspect it with the aws CLI from your machine
 
   # Mirrors https://releases.hashicorp.com/terraform/index.json (fetched with curl at
-  # startup) because Terrakube's built-in downloader gets HTTP 406 from HashiCorp.
+  # startup): the 2.28.0 downloader got HTTP 406 from HashiCorp. Kept as a safeguard on 2.34.3.
   # Terraform binaries are still downloaded from releases.hashicorp.com.
   tf-releases:
     image: nginx:1-alpine

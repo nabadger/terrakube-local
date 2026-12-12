@@ -89,6 +89,8 @@ WORKSPACES = [
      "description": "Uses the pet-name module from the private registry"},
     {"name": "approval-demo", "git": True, "folder": "/infra/approval-demo",
      "template": "Plan, approve, apply",
+     # Users without the approve right can't start a template that applies without approval
+     "settings": {"requireApproveToApply": True},
      "description": "Applies only after an admin approves the plan"},
     {"name": "lint-demo", "git": True, "folder": "/infra/lint-demo",
      "template": "Lint, plan, apply",
@@ -233,7 +235,8 @@ def main():
             "name": ADMIN_GROUP,
             "manageState": True, "manageCollection": True, "manageJob": True,
             "manageWorkspace": True, "manageModule": True, "manageProvider": True,
-            "manageVcs": True, "manageTemplate": True,
+            "manageVcs": True, "manageTemplate": True, "managePolicies": True,
+            "planJob": True, "approveJob": True, "destroyJob": True,
         },
     })
 
@@ -285,6 +288,7 @@ def main():
             "terraformVersion": TF_VERSION,
             "executionMode": "remote",
             "defaultTemplate": templates[ws.get("template", DEFAULT_TEMPLATE)],
+            **ws.get("settings", {}),
         }
         if ws["git"]:
             attributes.update({"source": REPO, "branch": BRANCH})
