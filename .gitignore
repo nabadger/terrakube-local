@@ -22,3 +22,4 @@ terraform.rc
 
 # Python
 __pycache__/
+.terraform.lock.hcl
