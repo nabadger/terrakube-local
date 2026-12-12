@@ -49,7 +49,7 @@ docker compose wait seed   # returns once the Demo org exists (~1-2 min)
 
 Open <https://terrakube.localhost> and log in as `admin@example.com` / `admin`, then open the **Demo** org.
 
-The Demo org has workspaces `hello`, `aws-mock`, `module-test` and `cli-demo`, all tagged `team/demo-team` (use the tag filter on the workspace list), plus the `pet-name` module in the Registry tab. Tags are set in `WORKSPACE_TAGS` in `scripts/seed.py`.
+The Demo org has workspaces `hello`, `aws-mock`, `module-test`, `approval-demo`, `lint-demo` and `cli-demo`, all tagged `team/demo-team` (use the tag filter on the workspace list), plus the `pet-name` module in the Registry tab. Tags are set in `WORKSPACE_TAGS` in `scripts/seed.py`.
 
 > **First time only (repo owner):** the demo needs at least one commit on `main` and the tag `pet-name/v1.0.0`:
 > ```sh
@@ -71,7 +71,9 @@ Useful local endpoints:
 2. **Mock AWS.** Do the same for `aws-mock`. After apply, check the result:
    `aws --endpoint-url http://127.0.0.1:5000 s3 ls` (any dummy creds).
 3. **Private registry.** The **Registry** tab shows `pet-name` and its versions. Run `module-test`, and its `terraform init` downloads the module from `terrakube-registry.localhost`. To see version constraints at work, follow "Try a release" in [`modules/`](modules/).
-4. **Local CLI run.** In `infra/cli`, run `terraform login terrakube-api.localhost`, then `terraform init/plan/apply`. You need Terraform ≥ 1.1. The run shows up under `cli-demo`.
+4. **Approval gate.** Start a job on `approval-demo` with the template **Plan, approve, apply**. After the plan it waits for a `TERRAKUBE_ADMIN` member to approve it on the job page. Then it applies.
+5. **Lint first.** Start a job on `lint-demo` with **Lint, plan, apply**. A bash step runs `terraform fmt -check` and `terraform validate` before the plan. To see it fail, commit a badly formatted change to `infra/lint-demo/main.tf`, run again, then revert the commit.
+6. **Local CLI run.** In `infra/cli`, run `terraform login terrakube-api.localhost`, then `terraform init/plan/apply`. You need Terraform ≥ 1.1. The run shows up under `cli-demo`.
 
 Workspaces run inside the executor container, so they use Docker service names such as `http://aws-mock:5000`, not `localhost`. Git-connected workspaces only see **committed** changes. To add workspaces or modules, edit `WORKSPACES` / `MODULES` in `scripts/seed.py` and run `docker compose run --rm seed`.
 

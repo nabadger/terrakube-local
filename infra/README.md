@@ -8,6 +8,8 @@ in the **Demo** org.
 | [`hello/`](hello/) | `hello` | Terrakube clones this repo. Only `random_pet`: no cloud, no mocks |
 | [`aws-mock/`](aws-mock/) | `aws-mock` | Terrakube clones this repo. Real AWS provider against the Moto mock (`http://aws-mock:5000`) |
 | [`module-test/`](module-test/) | `module-test` | Terrakube clones this repo. Calls `pet-name` from the private registry ([`../modules`](../modules/)) |
+| [`approval-demo/`](approval-demo/) | `approval-demo` | Terrakube clones this repo. Template **Plan, approve, apply**: waits for admin approval |
+| [`lint-demo/`](lint-demo/) | `lint-demo` | Terrakube clones this repo. Template **Lint, plan, apply**: `fmt -check` + `validate` first |
 | [`cli/`](cli/) | `cli-demo` | **You** run `terraform` locally. The run happens in Terrakube |
 
 The git-connected workspaces run what's **committed** on the demo branch (`main` by default,
