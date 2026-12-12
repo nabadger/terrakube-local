@@ -42,8 +42,10 @@ Requirements: Docker with Compose, and [mkcert](https://github.com/FiloSottile/m
 ```sh
 ./scripts/setup.sh      # creates .env + certs/ (once)
 docker compose up -d
-docker compose ps       # wait until terrakube-api is up (~1 min on first start)
+docker compose wait seed   # returns once the Demo org exists (~1-2 min)
 ```
+
+> Opened the UI before the seed finished, or after a `down -v`, and see **no organizations**? Reload the page. If that doesn't help, log out and back in: the old browser session belongs to the previous stack.
 
 Open <https://terrakube.localhost> and log in as `admin@example.com` / `admin`, then open the **Demo** org.
 
