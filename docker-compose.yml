@@ -1,0 +1,372 @@
+# Local Terrakube sandbox.
+#
+# Based on upstream terrakube/docker-compose (v2.28.0) with these changes:
+#   - every secret comes from .env (created by scripts/setup.sh, git-ignored)
+#   - Traefik is published on 127.0.0.1 only, so nothing is exposed to your LAN
+#   - containers reach Traefik on a fixed internal IP, not via host-gateway
+#   - no upstream demo orgs: a `seed` job creates a `Demo` org whose workspaces
+#     (infra/) and registry module (modules/) come from this repo's own git history
+#   - an AWS API mock (Moto) to run Terraform against
+#   - an optional "github" profile: a tunnel that forwards only /webhook/* to
+#     Terrakube, so GitHub pull request events can reach your laptop
+#
+# Start:  ./scripts/setup.sh && docker compose up -d
+# UI:     https://terrakube.localhost   (admin@example.com / admin)
+
+x-terrakube-hosts: &terrakube_hosts
+  # *.localhost resolves to each container's own loopback, so point the public
+  # names at Traefik's fixed IP on the internal network.
+  - "terrakube.localhost:${TK_TRAEFIK_IP}"
+  - "terrakube-api.localhost:${TK_TRAEFIK_IP}"
+  - "terrakube-dex.localhost:${TK_TRAEFIK_IP}"
+  - "terrakube-registry.localhost:${TK_TRAEFIK_IP}"
+  - "terrakube-executor.localhost:${TK_TRAEFIK_IP}"
+
+x-ca-volumes: &ca_volumes
+  - ./certs/rootCA.pem:/mnt/platform/bindings/ca-certificates/rootCA.pem:ro
+  - ./config/ca-binding-type:/mnt/platform/bindings/ca-certificates/type:ro
+
+x-s3: &s3_env
+  AwsStorageAccessKey: ${TK_MINIO_ACCESS_KEY}
+  AwsStorageSecretKey: ${TK_MINIO_SECRET_KEY}
+  AwsStorageBucketName: ${TK_MINIO_BUCKET}
+  AwsStorageRegion: us-east-1
+  AwsEndpoint: http://minio:9000
+
+x-cors: &cors_middleware terrakube-allow-origin
+
+services:
+  traefik:
+    image: traefik:v2.11
+    restart: unless-stopped
+    environment:
+      TRAEFIK_API_DASHBOARD: "false"
+      TRAEFIK_ENTRYPOINTS_WEB_ADDRESS: ":80"
+      TRAEFIK_ENTRYPOINTS_WEB_HTTP_ENCODEQUERYSEMICOLONS: "true"
+      TRAEFIK_ENTRYPOINTS_WEBSECURE_ADDRESS: ":443"
+      TRAEFIK_ENTRYPOINTS_WEBSECURE_HTTP_ENCODEQUERYSEMICOLONS: "true"
+      TRAEFIK_PROVIDERS_DOCKER: "true"
+      TRAEFIK_PROVIDERS_DOCKER_EXPOSEDBYDEFAULT: "false"
+      TRAEFIK_PROVIDERS_FILE_FILENAME: /etc/traefik_dynamic.yml
+    ports:
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./config/traefik_dynamic.yml:/etc/traefik_dynamic.yml:ro
+      - ./certs/privkey.pem:/letsencrypt/privkey.pem:ro
+      - ./certs/fullchain.pem:/letsencrypt/fullchain.pem:ro
+    networks:
+      terrakube:
+        ipv4_address: ${TK_TRAEFIK_IP}
+    labels:
+      # Shared CORS middleware (used by every router below)
+      traefik.enable: "true"
+      traefik.http.middlewares.terrakube-allow-origin.headers.accesscontrolallowmethods: GET, PATCH, PUT, POST, DELETE, HEAD, OPTIONS
+      traefik.http.middlewares.terrakube-allow-origin.headers.accesscontrolallowheaders: Content-Type, Accept, Authorization, X-Requested-With, Origin, *
+      traefik.http.middlewares.terrakube-allow-origin.headers.accesscontrolalloworiginlist: https://terrakube.localhost
+      traefik.http.middlewares.terrakube-allow-origin.headers.accesscontrolallowcredentials: "true"
+      traefik.http.middlewares.terrakube-allow-origin.headers.accesscontrolexposeheaders: Cache-Control, Content-Language, Content-Length, Content-Type, Expires, Last-Modified, Pragma, x-amz-server-side-encryption, x-amz-request-id, x-amz-id-2, ETag, x-terraform-get, X-Terrakube-Output-Incomplete
+      traefik.http.middlewares.terrakube-allow-origin.headers.accesscontrolmaxage: "86400"
+      traefik.http.middlewares.terrakube-allow-origin.headers.addvaryheader: "true"
+      traefik.http.middlewares.redirect-https.redirectscheme.scheme: https
+      traefik.http.routers.http-catchall.rule: HostRegexp(`{any:.+}`)
+      traefik.http.routers.http-catchall.entrypoints: web
+      traefik.http.routers.http-catchall.middlewares: redirect-https
+      traefik.http.routers.http-catchall.service: noop@internal
+
+  terrakube-api:
+    image: azbuilder/api-server:${TK_VERSION}
+    restart: unless-stopped
+    depends_on: [postgresql, redis, minio-init, tf-releases]
+    extra_hosts: *terrakube_hosts
+    volumes: *ca_volumes
+    networks: [terrakube]
+    environment:
+      <<: *s3_env
+      ApiDataSourceType: POSTGRESQL
+      DatasourceHostname: postgresql
+      DatasourceDatabase: terrakube
+      DatasourceUser: terrakube
+      DatasourcePassword: ${TK_POSTGRES_PASSWORD}
+      GroupValidationType: DEX
+      UserValidationType: DEX
+      AuthenticationValidationType: DEX
+      DexIssuerUri: https://terrakube-dex.localhost/dex
+      DexClientId: terrakube-app
+      TerrakubeHostname: terrakube-api.localhost
+      TerrakubeUiURL: https://terrakube.localhost
+      AzBuilderExecutorUrl: http://terrakube-executor:8090/api/v1/terraform-rs
+      PatSecret: ${TK_PAT_SECRET}
+      InternalSecret: ${TK_INTERNAL_SECRET}
+      StorageType: AWS
+      TerrakubeToolsRepository: https://github.com/terrakube-io/terrakube-extensions.git
+      TerrakubeToolsBranch: main
+      # Local mirror (see tf-releases): Terrakube's Java client gets HTTP 406 from HashiCorp directly.
+      CustomTerraformReleasesUrl: http://tf-releases:8080/terraform/index.json
+      TerrakubeRedisHostname: redis
+      TerrakubeRedisPort: "6379"
+      TerrakubeRedisPassword: ${TK_REDIS_PASSWORD}
+      SERVICE_BINDING_ROOT: /mnt/platform/bindings
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.terrakube-api.rule: Host(`terrakube-api.localhost`)
+      traefik.http.routers.terrakube-api.entrypoints: websecure
+      traefik.http.routers.terrakube-api.tls: "true"
+      traefik.http.routers.terrakube-api.middlewares: *cors_middleware
+      traefik.http.services.terrakube-api.loadbalancer.server.port: "8080"
+
+  terrakube-executor:
+    image: azbuilder/executor:${TK_VERSION}
+    restart: unless-stopped
+    depends_on: [tf-releases]
+    extra_hosts: *terrakube_hosts
+    volumes: *ca_volumes
+    networks: [terrakube]
+    environment:
+      TerrakubeEnableSecurity: "true"
+      InternalSecret: ${TK_INTERNAL_SECRET}
+      TerraformStateType: AwsTerraformStateImpl
+      AwsTerraformStateAccessKey: ${TK_MINIO_ACCESS_KEY}
+      AwsTerraformStateSecretKey: ${TK_MINIO_SECRET_KEY}
+      AwsTerraformStateBucketName: ${TK_MINIO_BUCKET}
+      AwsTerraformStateRegion: us-east-1
+      TerraformOutputType: AwsTerraformOutputImpl
+      AwsTerraformOutputAccessKey: ${TK_MINIO_ACCESS_KEY}
+      AwsTerraformOutputSecretKey: ${TK_MINIO_SECRET_KEY}
+      AwsTerraformOutputBucketName: ${TK_MINIO_BUCKET}
+      AwsTerraformOutputRegion: us-east-1
+      AwsEndpoint: http://minio:9000
+      AzBuilderApiUrl: https://terrakube-api.localhost
+      TerrakubeApiUrl: https://terrakube-api.localhost
+      TerrakubeRegistryDomain: terrakube-registry.localhost
+      ExecutorFlagBatch: "false"
+      ExecutorFlagDisableAcknowledge: "false"
+      TerrakubeToolsRepository: https://github.com/terrakube-io/terrakube-extensions.git
+      TerrakubeToolsBranch: main
+      # Local mirror (see tf-releases): Terrakube's Java client gets HTTP 406 from HashiCorp directly.
+      CustomTerraformReleasesUrl: http://tf-releases:8080/terraform/index.json
+      TerrakubeRedisHostname: redis
+      TerrakubeRedisPort: "6379"
+      TerrakubeRedisPassword: ${TK_REDIS_PASSWORD}
+      SERVICE_BINDING_ROOT: /mnt/platform/bindings
+
+  terrakube-registry:
+    image: azbuilder/open-registry:${TK_VERSION}
+    restart: unless-stopped
+    extra_hosts: *terrakube_hosts
+    volumes: *ca_volumes
+    networks: [terrakube]
+    environment:
+      <<: *s3_env
+      AzBuilderRegistry: https://terrakube-registry.localhost
+      AzBuilderApiUrl: https://terrakube-api.localhost
+      AuthenticationValidationTypeRegistry: DEX
+      TerrakubeEnableSecurity: "true"
+      DexIssuerUri: https://terrakube-dex.localhost/dex
+      TerrakubeUiURL: https://terrakube.localhost
+      PatSecret: ${TK_PAT_SECRET}
+      InternalSecret: ${TK_INTERNAL_SECRET}
+      RegistryStorageType: AwsStorageImpl
+      AppClientId: terrakube-app
+      AppIssuerUri: https://terrakube-dex.localhost/dex
+      SERVICE_BINDING_ROOT: /mnt/platform/bindings
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.terrakube-registry.rule: Host(`terrakube-registry.localhost`)
+      traefik.http.routers.terrakube-registry.entrypoints: websecure
+      traefik.http.routers.terrakube-registry.tls: "true"
+      traefik.http.routers.terrakube-registry.middlewares: *cors_middleware
+      traefik.http.services.terrakube-registry.loadbalancer.server.port: "8075"
+
+  terrakube-ui:
+    image: azbuilder/terrakube-ui:${TK_VERSION}
+    restart: unless-stopped
+    extra_hosts: *terrakube_hosts
+    networks: [terrakube]
+    volumes:
+      - ./config/env-config.js:/usr/share/nginx/html/env-config.js:ro
+      - ./config/nginx-ui.conf:/etc/nginx/conf.d/default.conf:ro
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.terrakube-ui.rule: Host(`terrakube.localhost`)
+      traefik.http.routers.terrakube-ui.entrypoints: websecure
+      traefik.http.routers.terrakube-ui.tls: "true"
+      traefik.http.routers.terrakube-ui.middlewares: *cors_middleware
+      traefik.http.services.terrakube-ui.loadbalancer.server.port: "8080"
+
+  # Login. Demo users live in config/ldap/users.ldif (local only, not real creds).
+  terrakube-dex:
+    image: ghcr.io/dexidp/dex:${TK_DEX_VERSION}
+    restart: unless-stopped
+    extra_hosts: *terrakube_hosts
+    networks: [terrakube]
+    volumes:
+      - ./config/dex.yaml:/etc/dex/config.docker.yaml:ro
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.terrakube-dex.rule: Host(`terrakube-dex.localhost`)
+      traefik.http.routers.terrakube-dex.entrypoints: websecure
+      traefik.http.routers.terrakube-dex.tls: "true"
+      traefik.http.routers.terrakube-dex.middlewares: *cors_middleware
+      traefik.http.services.terrakube-dex.loadbalancer.server.port: "5556"
+
+  ldap:
+    image: osixia/openldap:${TK_LDAP_VERSION}
+    restart: unless-stopped
+    networks: [terrakube]
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        cp /bootstrap-source/users.ldif /container/service/slapd/assets/config/bootstrap/ldif/custom/
+        exec /container/tool/run
+    environment:
+      LDAP_ORGANISATION: "Example, Inc"
+      LDAP_DOMAIN: example.org
+      # Must match bindPW in config/dex.yaml. LDAP is not published outside Docker.
+      LDAP_ADMIN_PASSWORD: admin
+      LDAP_TLS: "false"
+      LDAP_REMOVE_CONFIG_AFTER_SETUP: "false"
+    volumes:
+      - ./config/ldap/users.ldif:/bootstrap-source/users.ldif:ro
+
+  # Terrakube's own storage: Terraform state, run logs and outputs.
+  minio:
+    image: pgsty/silo:${TK_MINIO_VERSION}
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    networks: [terrakube]
+    environment:
+      MINIO_ROOT_USER: ${TK_MINIO_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${TK_MINIO_SECRET_KEY}
+    ports:
+      - "127.0.0.1:9001:9001" # MinIO console, to browse the state files
+    volumes:
+      - minio_data:/data
+
+  minio-init:
+    image: pgsty/silo:${TK_MINIO_VERSION}
+    depends_on: [minio]
+    networks: [terrakube]
+    environment:
+      MINIO_USER: ${TK_MINIO_ACCESS_KEY}
+      MINIO_PASS: ${TK_MINIO_SECRET_KEY}
+      BUCKET: ${TK_MINIO_BUCKET}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        until mc alias set tk http://minio:9000 "$$MINIO_USER" "$$MINIO_PASS"; do echo waiting for minio; sleep 2; done
+        mc mb --ignore-existing "tk/$$BUCKET"
+
+  redis:
+    image: valkey/valkey:${TK_REDIS_VERSION}
+    restart: unless-stopped
+    networks: [terrakube]
+    command: ["valkey-server", "--requirepass", "${TK_REDIS_PASSWORD}", "--rename-command", "FLUSHDB", "", "--rename-command", "FLUSHALL", ""]
+    volumes:
+      - redis_data:/data
+
+  postgresql:
+    image: postgres:${TK_POSTGRES_VERSION}
+    restart: unless-stopped
+    networks: [terrakube]
+    environment:
+      POSTGRES_USER: terrakube
+      POSTGRES_PASSWORD: ${TK_POSTGRES_PASSWORD}
+      POSTGRES_DB: terrakube
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - postgresql_data:/var/lib/postgresql/data
+
+  # Fake AWS API for workspaces to create resources against (S3, SQS, IAM, DynamoDB...).
+  # Accepts any credentials. Workspaces reach it at http://aws-mock:5000.
+  aws-mock:
+    image: motoserver/moto:${TK_MOTO_VERSION}
+    restart: unless-stopped
+    networks: [terrakube]
+    ports:
+      - "127.0.0.1:5000:5000" # so you can inspect it with the aws CLI from your machine
+
+  # Mirrors https://releases.hashicorp.com/terraform/index.json (fetched with curl at
+  # startup) because Terrakube's built-in downloader gets HTTP 406 from HashiCorp.
+  # Terraform binaries are still downloaded from releases.hashicorp.com.
+  tf-releases:
+    image: nginx:1-alpine
+    restart: unless-stopped
+    networks: [terrakube]
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        mkdir -p /usr/share/nginx/html/terraform
+        until curl -fsSL -o /usr/share/nginx/html/terraform/index.json https://releases.hashicorp.com/terraform/index.json; do
+          echo "retrying terraform index download"; sleep 5
+        done
+        printf 'server { listen 8080; root /usr/share/nginx/html; }\n' > /etc/nginx/conf.d/default.conf
+        exec nginx -g 'daemon off;'
+
+  # Serves THIS repo's own git history, read-only, at git://git-server/terrakube-local.git
+  # (internal network only). Terrakube sees what is committed here: branch
+  # ${TK_DEMO_BRANCH} for the infra/ workspaces, tags like pet-name/v1.0.0 for modules/.
+  git-server:
+    build: ./config/git-server
+    image: terrakube-local/git-server
+    restart: unless-stopped
+    networks: [terrakube]
+    volumes:
+      - ./.git:/repos/terrakube-local.git:ro
+    command: ["git", "daemon", "--reuseaddr", "--export-all", "--base-path=/repos", "--listen=0.0.0.0", "--port=9418", "/repos"]
+
+  # One-shot: creates the `Demo` org, templates and workspaces (skips what exists).
+  # Re-run with: docker compose run --rm seed
+  seed:
+    image: python:3-alpine
+    restart: "no"
+    depends_on: [terrakube-api, terrakube-dex, ldap, git-server]
+    extra_hosts: *terrakube_hosts
+    networks: [terrakube]
+    environment:
+      SEED_TERRAFORM_VERSION: ${TK_TERRAFORM_VERSION:-1.9.8}
+      SEED_DEMO_BRANCH: ${TK_DEMO_BRANCH:-main}
+    volumes:
+      - ./scripts/seed.py:/seed.py:ro
+      - ./certs/rootCA.pem:/certs/rootCA.pem:ro
+    command: ["python", "-I", "/seed.py"]
+
+  # ---------------------------------------------------------------------------
+  # Optional: `docker compose --profile github up -d`
+  # Lets GitHub deliver pull request webhooks to this laptop.
+  # webhook-proxy forwards ONLY /webhook/* to the API. Every other path returns 404,
+  # so the UI, API and login are never on the public internet.
+  # ---------------------------------------------------------------------------
+  webhook-proxy:
+    image: nginx:1-alpine
+    profiles: [github]
+    restart: unless-stopped
+    networks: [terrakube]
+    volumes:
+      - ./config/webhook-proxy.conf:/etc/nginx/conf.d/default.conf:ro
+
+  tunnel:
+    image: cloudflare/cloudflared:${TK_CLOUDFLARED_VERSION}
+    profiles: [github]
+    restart: unless-stopped
+    depends_on: [webhook-proxy]
+    networks: [terrakube]
+    # A "quick tunnel": no Cloudflare account needed, gives a random
+    # https://<words>.trycloudflare.com URL (shown in `docker compose logs tunnel`).
+    command: ["tunnel", "--no-autoupdate", "--url", "http://webhook-proxy:8080"]
+
+networks:
+  terrakube:
+    ipam:
+      config:
+        - subnet: ${TK_SUBNET}
+          # Dynamic IPs come from this range only, so TK_TRAEFIK_IP stays free.
+          ip_range: ${TK_SUBNET_DYNAMIC_RANGE}
+
+volumes:
+  minio_data:
+  redis_data:
+  postgresql_data:
